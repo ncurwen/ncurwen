@@ -1,29 +1,34 @@
 ## Summary
 
-<!-- What this changes and why, in a sentence or two. -->
+<!-- What changed and why, in a few sentences. -->
 
 ## Changes
 
--
+<!-- Bullets grouped by area. What a future reader needs to find the code. -->
 
-## Screenshots
+## Decisions and trade-offs
 
-<!-- UI changes: phone width and desktop. Delete if not applicable. -->
-
-| Mobile | Desktop |
-| ------ | ------- |
-|        |         |
+<!-- Why this way and not another. The thing you'd forget in six months. -->
 
 ## Testing
 
-- [ ] `bin/rails test`
-- [ ] `bin/rails test:system`
-- [ ] `bin/rubocop`
-- [ ] Checked in the browser (phone width and desktop)
+<!-- What ran (bin/ci, system tests) and what was checked by hand. Say what was NOT verified. -->
 
-## Post-deploy steps
+## Deploy notes
 
-<!-- Anything to do by hand after `kamal deploy`: Cloudflare, credentials,
-     data fixes, checks against production. "None" if nothing. -->
+<!-- New credentials/env vars, Dockerfile or infrastructure changes (update docs/infrastructure/),
+     Cloudflare or Dokploy settings, anything to do on or after merge. Write "None" if none. -->
 
-- [ ] None
+## Rollback
+
+<!-- How to undo it: plain revert, or what else (data, config) needs undoing. -->
+
+## Screenshots
+
+<!-- UI changes only: before/after, phone width and desktop. Delete the section otherwise. -->
+
+## Checklist
+
+- [ ] `bin/ci` passes
+- [ ] Tests cover new behaviour (component test for each new ViewComponent)
+- [ ] CLAUDE.md / docs/ updated where conventions or infrastructure changed
