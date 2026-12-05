@@ -12,4 +12,8 @@ Rails.application.routes.draw do
   resources :garden_photos, path: "garden", only: :show
   get "/contact"    => "pages#contact",    as: :contact
   post "/contact"   => "contact_forms#create"
+
+  resources :invitations, path: "/wedding/:token", only: %i[index update] do
+    get :calendar, on: :collection
+  end
 end
