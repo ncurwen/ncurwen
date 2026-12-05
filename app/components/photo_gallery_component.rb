@@ -19,9 +19,12 @@ class PhotoGalleryComponent < ApplicationComponent
 
   LOG_ICON = "🌱".freeze
 
-  def initialize(images:, notes: [])
+  # open: the slug of a photo to show in the viewer on load (a /garden/:id
+  # deep link), or nil.
+  def initialize(images:, notes: [], open: nil)
     @images = images
     @notes = notes || []
+    @open = open
   end
 
   def render?
@@ -31,6 +34,11 @@ class PhotoGalleryComponent < ApplicationComponent
   private
 
   attr_reader :images, :notes
+
+  # Lightbox index of the deep-linked photo, or nil.
+  def open_index
+    entries.find { |e| e[:slug] == @open }&.fetch(:idx) if @open
+  end
 
   # Garden notes for a single year chapter (string year), oldest first.
   def notes_for(year)
@@ -54,31 +62,22 @@ class PhotoGalleryComponent < ApplicationComponent
         idx: i,
         month: month,
         season: season(month),
-        original: asset_path(img[:path]),
         # Every derivative falls back to the original: they are generated at
         # build time and absent on a fresh checkout, and asset_path raises
         # rather than returning nil for anything it can't resolve.
-        tile_src: asset_path(img[:thumb_480_jpg] || img[:path]),
+        tile_src: asset_path(img[:thumb_480_webp] || img[:path]),
         tile_srcset: tile_srcset(img),
         large: asset_path(img[:large_webp] || img[:path])
       )
     end
   end
 
-  # The WebP <source> for a tile, or nil when either width is missing — in
-  # which case the template emits no <source> at all and the <img> stands alone.
+  # Both thumbnail widths for image_tag's srcset: (which digests each path), or
+  # nil when either is missing so the <img> stands alone on tile_src.
   def tile_srcset(img)
     return nil unless img[:thumb_240_webp] && img[:thumb_480_webp]
 
-    srcset([ [ img[:thumb_240_webp], "240w" ], [ img[:thumb_480_webp], "480w" ] ])
-  end
-
-  # Rails has no helper for this: image_tag digests a srcset: option, but a
-  # bare <source> doesn't go through it and picture_tag only emits
-  # single-URL sources with no width descriptors. Takes ordered pairs rather
-  # than a hash so two candidates resolving to the same file still both appear.
-  def srcset(pairs)
-    pairs.map { |path, descriptor| "#{asset_path(path)} #{descriptor}" }.join(", ")
+    { img[:thumb_240_webp] => "240w", img[:thumb_480_webp] => "480w" }
   end
 
   def latest
@@ -122,7 +121,7 @@ class PhotoGalleryComponent < ApplicationComponent
 
   # The subset the Stimulus controller reads, by array position.
   def gallery_data
-    entries.map { |e| e.slice(:large, :original, :date, :basename, :year, :season, :month, :width, :height) }
+    entries.map { |e| e.slice(:large, :slug, :date, :basename, :year, :season, :month, :width, :height) }
   end
 
   def span_label

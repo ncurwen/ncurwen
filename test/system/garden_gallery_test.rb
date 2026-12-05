@@ -19,7 +19,7 @@ class GardenGalleryTest < ApplicationSystemTestCase
     assert_no_selector "#{FRAME}.opacity-0", visible: :all
     first_photo = frame_src
 
-    find("button[aria-label='Close gallery']").click
+    find("button[aria-label='Close photo viewer']").click
     assert_no_selector "dialog[open]"
 
     # An <img> keeps painting its old bitmap until the replacement decodes, and
@@ -28,23 +28,22 @@ class GardenGalleryTest < ApplicationSystemTestCase
     # for. Click and read the class in one synchronous turn: render() adds the
     # marker inline, and only clears it once decode() settles a microtask later,
     # so this reads the state the viewer would otherwise have seen the old photo in.
-    blanked, shimmering = page.evaluate_script(<<~JS)
+    blanked, spinning = page.evaluate_script(<<~JS)
       (() => {
         document.querySelectorAll("button[data-photo-gallery-lightbox-component-index-param]")[5].click();
         return [
           document.querySelector("dialog [data-photo-gallery-lightbox-component-target='image']")
                   .classList.contains("opacity-0"),
-          document.querySelector("dialog [data-photo-gallery-lightbox-component-target='frame']")
-                  .classList.contains("skeleton")
+          !document.querySelector("dialog [data-photo-gallery-lightbox-component-target='spinner']").hidden
         ];
       })()
     JS
     assert blanked, "the frame must blank the moment a different photo is opened"
-    assert shimmering, "the skeleton loader stands in while the photo decodes"
+    assert spinning, "the spinner stands in while the photo decodes"
 
     # …and it comes back showing the new photo, not the one just closed.
     assert_no_selector "#{FRAME}.opacity-0", visible: :all
-    assert_no_selector "dialog [data-photo-gallery-lightbox-component-target='frame'].skeleton", visible: :all
+    assert_no_selector "dialog [data-photo-gallery-lightbox-component-target='spinner']:not([hidden])", visible: :all
     refute_equal first_photo, frame_src, "reopened on a different photo"
   end
 
@@ -69,8 +68,36 @@ class GardenGalleryTest < ApplicationSystemTestCase
     visit garden_path
 
     # Guards the whole point of the derivative pipeline: a regression that drops
-    # the <source> would silently go back to shipping ~1.1 MB per tile.
-    assert_selector "[data-photo-gallery-filter-component-target='tile'] source[type='image/webp']",
+    # the srcset would silently go back to shipping ~1.1 MB per tile.
+    assert_selector "[data-photo-gallery-filter-component-target='tile'] img[srcset*='.webp']",
                     visible: :all, minimum: 1
+  end
+
+  test "the address bar follows the open photo and returns to the gallery on close" do
+    visit garden_path
+
+    tile(1).click
+    assert_selector "dialog[open]"
+    assert_match %r{\A/garden/[\w-]+\z}, current_path
+    opened = current_path
+
+    find("dialog[open]").send_keys(:right)
+    assert_no_selector "#{FRAME}.opacity-0", visible: :all
+    refute_equal opened, current_path, "each frame has its own link"
+
+    find("button[aria-label='Close photo viewer']").click
+    assert_no_selector "dialog[open]"
+    assert_equal garden_path, current_path
+  end
+
+  test "a photo link opens the viewer on that photo" do
+    photo = GardenImages.call[3]
+
+    visit garden_photo_path(photo[:slug])
+
+    assert_selector "dialog[open]"
+    assert_no_selector "#{FRAME}.opacity-0", visible: :all
+    assert_equal photo[:basename], find(FRAME, visible: :all)[:alt]
+    assert_equal garden_photo_path(photo[:slug]), current_path
   end
 end

@@ -1,5 +1,7 @@
 <section class="mb-16"
          data-controller="photo-gallery-filter-component photo-gallery-lightbox-component"
+         data-photo-gallery-lightbox-component-base-url-value="<%= garden_path %>"
+         <% if open_index %>data-photo-gallery-lightbox-component-open-value="<%= open_index %>"<% end %>
          data-photo-gallery-filter-component-images-value="<%= gallery_data.to_json %>"
          data-photo-gallery-filter-component-table-of-contents-component-outlet="[data-controller~='table-of-contents-component']"
          data-photo-gallery-lightbox-component-photo-gallery-filter-component-outlet="[data-controller~='photo-gallery-filter-component']">
@@ -15,22 +17,14 @@
                      text-left cursor-zoom-in group
                      focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
               aria-label="Open the latest photo<%= " from #{latest[:date]}" if latest[:date] %>">
-        <%# display:contents on the <picture> keeps the <img> laying out exactly
-            as it did bare — a <picture> is inline by default and generates a box,
-            which would break the percentage/stretch sizing below. %>
-        <picture class="contents">
-          <% if latest[:large_webp] %>
-            <source type="image/webp" srcset="<%= latest[:large] %>">
-          <% end %>
-          <%= image_tag latest[:original],
-                        loading: "eager",
-                        fetchpriority: "high",
-                        decoding: "async",
-                        width: latest[:width],
-                        height: latest[:height],
-                        alt: latest[:basename],
-                        class: "h-[52vh] min-h-[20rem] w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]" %>
-        </picture>
+        <%= image_tag latest[:large],
+                      loading: "eager",
+                      fetchpriority: "high",
+                      decoding: "async",
+                      width: latest[:width],
+                      height: latest[:height],
+                      alt: latest[:basename],
+                      class: "h-[52vh] min-h-[20rem] w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]" %>
         <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-base-300/90 via-base-300/20 to-transparent"></div>
         <div class="absolute inset-x-0 bottom-0 p-5 sm:p-8">
           <p class="font-mono text-primary text-sm mb-2">
@@ -159,18 +153,15 @@
             <%# The image paints over the .skeleton placeholder once decoded.
                 Visibility is left to the browser (no JS opacity gating) so a
                 loaded tile can't be hidden by a later Turbo re-render/morph. %>
-            <picture class="contents">
-              <% if img[:tile_srcset] %>
-                <source type="image/webp" srcset="<%= img[:tile_srcset] %>" sizes="<%= TILE_SIZES %>">
-              <% end %>
-              <%= image_tag img[:tile_src],
-                            loading: above_fold ? "eager" : "lazy",
-                            decoding: "async",
-                            width: img[:width],
-                            height: img[:height],
-                            alt: img[:basename],
-                            class: "gallery-tile w-full h-full object-cover transition duration-500 group-hover:scale-105" %>
-            </picture>
+            <%= image_tag img[:tile_src],
+                          srcset: img[:tile_srcset],
+                          sizes: (TILE_SIZES if img[:tile_srcset]),
+                          loading: above_fold ? "eager" : "lazy",
+                          decoding: "async",
+                          width: img[:width],
+                          height: img[:height],
+                          alt: img[:basename],
+                          class: "gallery-tile w-full h-full object-cover transition duration-500 group-hover:scale-105" %>
             <% if img[:date] %>
               <span class="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1.5
                            px-1.5 py-0.5 rounded bg-base-100/85 text-base-content font-mono text-[10px] tracking-tight
@@ -187,68 +178,81 @@
     </div>
   <% end %>
 
-  <%# ── Lightbox ─────────────────────────────────────────────────────────────── %>
+  <%# ── Viewer ───────────────────────────────────────────────────────────────
+      Full screen on every size: the photo on black whatever the theme (theme
+      surfaces would tint it), with the chrome floating over it on soft scrims
+      that let taps fall through to the photo. Swipe (or ←/→) to move, swipe
+      down (or esc / Android back) to close, tap to switch fit ↔ fill. %>
   <dialog data-photo-gallery-lightbox-component-target="dialog"
-          data-action="keydown->photo-gallery-lightbox-component#keydown"
+          data-action="keydown->photo-gallery-lightbox-component#keydown close->photo-gallery-lightbox-component#closed"
+          aria-label="Photo viewer"
           class="modal">
-    <div class="modal-box flex flex-col w-full p-0 bg-base-100 overflow-hidden select-none
-                max-w-none h-[100dvh] max-h-[100dvh] rounded-none
-                sm:max-w-6xl sm:h-auto sm:max-h-[calc(100dvh-5em)] sm:rounded-box">
-      <%# The controller adds daisyUI's .skeleton here while a photo decodes, so
-          the lightbox shows the same shimmer the grid tiles do instead of a
-          flat panel. The frame keeps its own size meanwhile, because the <img>
-          carries width/height from the manifest. %>
-      <div data-photo-gallery-lightbox-component-target="frame"
-           class="relative flex-1 min-h-0 sm:flex-none bg-base-300/40">
-        <%# The controller rewrites this <source>'s srcset and the <img>'s src
-            together on every frame; a single candidate with no descriptors keeps
-            the pick deterministic. Empty srcset simply falls through to the <img>. %>
-        <picture class="contents">
-          <source data-photo-gallery-lightbox-component-target="source" type="image/webp">
-          <img data-photo-gallery-lightbox-component-target="image"
-               data-action="mousedown->photo-gallery-lightbox-component#preventSelect click->photo-gallery-lightbox-component#toggleFit"
-               class="block w-full h-full sm:h-auto max-h-[100dvh] sm:max-h-[80vh]
-                      object-contain object-center bg-black/5 cursor-pointer select-none"
-               alt="" />
-        </picture>
-
-        <%# Prev / next / close share button + icon chrome — only the action, label,
-            position and icon differ, so render them from one list. %>
-        <% [
-             { action: "prev",  label: "Previous photo", position: "left-3 top-1/2 -translate-y-1/2",  icon: "chevron-left" },
-             { action: "next",  label: "Next photo",     position: "right-3 top-1/2 -translate-y-1/2", icon: "chevron-right" },
-             { action: "close", label: "Close gallery",  position: "top-3 right-3",                    icon: "x" }
-           ].each do |btn| %>
-          <button type="button"
-                  data-action="click->photo-gallery-lightbox-component#<%= btn[:action] %>"
-                  aria-label="<%= btn[:label] %>"
-                  class="btn btn-circle btn-ghost bg-base-100/80 hover:bg-base-100 absolute <%= btn[:position] %>">
-            <%= lucide_icon btn[:icon], class: "w-5 h-5" %>
-          </button>
-        <% end %>
+    <%# Swipes are tracked on the whole box, not just the photo, so a drag that
+        ends over a button still ends. touch-action leaves pinch-zoom to the
+        browser and hands every one-finger drag to the controller. %>
+    <div data-action="pointerdown->photo-gallery-lightbox-component#swipeStart
+                      pointermove->photo-gallery-lightbox-component#swipeMove
+                      pointerup->photo-gallery-lightbox-component#swipeEnd
+                      pointercancel->photo-gallery-lightbox-component#swipeEnd"
+         class="modal-box relative w-screen max-w-none h-dvh max-h-dvh p-0 rounded-none touch-pinch-zoom
+                bg-black text-white font-mono text-xs overflow-hidden select-none">
+      <div class="absolute inset-0">
+        <img data-photo-gallery-lightbox-component-target="image"
+             data-action="mousedown->photo-gallery-lightbox-component#preventSelect click->photo-gallery-lightbox-component#toggleFit"
+             class="w-full h-full object-contain cursor-pointer select-none motion-safe:transition-[translate,opacity] motion-safe:duration-200"
+             draggable="false"
+             alt="" />
       </div>
 
-      <div class="flex items-center justify-between gap-3 px-5 py-3 border-t border-base-300 font-mono text-xs">
-        <span class="inline-flex items-center gap-2 min-w-0 text-base-content/70">
-          <span data-photo-gallery-lightbox-component-target="dot" class="season-dot tooltip tooltip-right inline-block w-2 h-2 rounded-full shrink-0"></span>
-          <span data-photo-gallery-lightbox-component-target="caption" class="truncate"></span>
-        </span>
-        <span class="text-base-content/40 hidden sm:inline">← → to navigate · esc to close</span>
-        <span class="inline-flex shrink-0 items-center gap-3">
-          <button type="button"
-                  data-action="click->photo-gallery-lightbox-component#toggleFit"
-                  data-photo-gallery-lightbox-component-target="fitToggle"
-                  aria-pressed="false"
-                  aria-label="Fill the screen with this photo"
-                  class="text-base-content/40 transition-colors hover:text-primary focus-visible:text-primary focus:outline-none">
-            <span class="text-base-content/25">--</span><span data-photo-gallery-lightbox-component-target="fitLabel">fit</span>
-          </button>
-          <span data-photo-gallery-lightbox-component-target="counter" class="text-secondary"></span>
-        </span>
+      <%# Shown by the controller while a photo decodes. %>
+      <span data-photo-gallery-lightbox-component-target="spinner"
+            class="loading loading-ring loading-lg absolute inset-0 m-auto text-white/60 pointer-events-none"
+            hidden></span>
+
+      <%# Top scrim: where this frame sits in the log. Right padding clears ✕. %>
+      <div class="absolute inset-x-0 top-0 pointer-events-none bg-gradient-to-b from-black/70 to-transparent
+                  pl-4 pr-16 pb-10 pt-[max(1.125rem,env(safe-area-inset-top))]">
+        <p class="flex items-center gap-2 min-w-0">
+          <span data-photo-gallery-lightbox-component-target="dot"
+                class="season-dot tooltip tooltip-right pointer-events-auto inline-block w-2 h-2 rounded-full shrink-0"></span>
+          <span class="truncate">
+            <span class="text-white/50">~/garden/</span><span data-photo-gallery-lightbox-component-target="year" class="font-semibold"></span>
+            <span data-photo-gallery-lightbox-component-target="caption" class="ml-2 text-white/80"></span>
+          </span>
+        </p>
       </div>
+
+      <%# Bottom scrim: the fit/fill flag and the position in the current set. %>
+      <div class="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 pointer-events-none
+                  bg-gradient-to-t from-black/70 to-transparent
+                  px-4 pt-10 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <button type="button"
+                data-action="click->photo-gallery-lightbox-component#toggleFit"
+                data-photo-gallery-lightbox-component-target="fitToggle"
+                aria-pressed="false"
+                aria-label="Fill the screen with this photo"
+                class="pointer-events-auto py-2 text-white/60 transition-colors hover:text-white focus-visible:text-white focus:outline-none">
+          <span class="text-white/30">--</span><span data-photo-gallery-lightbox-component-target="fitLabel">fit</span>
+        </button>
+        <span class="text-white/40 hidden sm:inline">← → to navigate · esc to close</span>
+        <span data-photo-gallery-lightbox-component-target="counter" class="tabular-nums"></span>
+      </div>
+
+      <%# Prev / next / close share button + icon chrome — only the action, label,
+          position and icon differ, so render them from one list. On a phone
+          prev/next give way to swiping, which keeps the photo unobstructed. %>
+      <% [
+           { action: "prev",  label: "Previous photo", position: "hidden sm:inline-flex left-3 top-1/2 -translate-y-1/2",  icon: "chevron-left" },
+           { action: "next",  label: "Next photo",     position: "hidden sm:inline-flex right-3 top-1/2 -translate-y-1/2", icon: "chevron-right" },
+           { action: "close", label: "Close photo viewer", position: "right-2 top-[max(0.5rem,env(safe-area-inset-top))]", icon: "x" }
+         ].each do |btn| %>
+        <button type="button"
+                data-action="click->photo-gallery-lightbox-component#<%= btn[:action] %>"
+                aria-label="<%= btn[:label] %>"
+                class="btn btn-circle btn-ghost border-0 text-white hover:bg-white/15 absolute <%= btn[:position] %>">
+          <%= lucide_icon btn[:icon], class: "w-5 h-5" %>
+        </button>
+      <% end %>
     </div>
-    <form method="dialog" class="modal-backdrop">
-      <button>close</button>
-    </form>
   </dialog>
 </section>

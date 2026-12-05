@@ -16,7 +16,7 @@ class GardenDerivativesTest < ActiveSupport::TestCase
   end
 
   test "mirrors the source's year folder and suffixes each variant" do
-    assert_equal %w[240.webp 480.webp 480.jpg large.webp], GardenDerivatives::VARIANTS.keys
+    assert_equal %w[240.webp 480.webp large.webp], GardenDerivatives::VARIANTS.keys
 
     GardenDerivatives::VARIANTS.each_key do |suffix|
       assert_equal File.join(@root, "app/assets/images/garden-derivatives/2024",
@@ -38,7 +38,7 @@ class GardenDerivativesTest < ActiveSupport::TestCase
     assert stale?, "source newer than its derivatives"
 
     touch_all(File.mtime(@source) + 1)
-    FileUtils.rm(destination("480.jpg"))
+    FileUtils.rm(destination("480.webp"))
     assert stale?, "one variant missing is enough"
   end
 

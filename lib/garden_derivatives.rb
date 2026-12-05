@@ -30,23 +30,20 @@ class GardenDerivatives
 
   # Tiles render at ~239px wide (4 columns inside a max-w-5xl), so 480w covers
   # DPR 2 and 240w covers DPR 1; at that size q72 is indistinguishable from the
-  # source and the bytes matter, since a full scroll loads all 94.
+  # source and the bytes matter, since a full scroll loads all 94. WebP only:
+  # every browser since Safari 14 (2020) decodes it, so there is no JPEG copy.
   #
-  # `large` feeds the hero and the lightbox, which fills the screen — a very
-  # different job. It keeps the source's own resolution (these photos are only
-  # 1.3–1.7 MP, and a retina lightbox already wants more pixels than they have,
-  # so there is nothing to spare) and takes a much higher quality. One is
-  # fetched at a time, so it can afford to.
-  #
-  # q92 sits at ~42.5 dB PSNR against the source, against 40.5 at q88 and 44.3
-  # at q95 — past here the curve flattens while the bytes keep climbing. Note
-  # the ceiling is the sources themselves: the hero paints a 1280px-wide photo
-  # across a 1984 device-px banner, and no encoder setting invents those pixels.
+  # `large` feeds the hero and the full-screen viewer. It keeps the source's own
+  # resolution (these photos are only 1.3–1.7 MP, and a retina screen already
+  # wants more pixels than they have, so there is nothing to spare) and trades
+  # quality for bytes instead. Measured on a sample of the corpus: q92 averaged
+  # ~793 KB a frame — barely below the ~1.1 MB originals — against ~475 KB at
+  # q80 and ~400 KB at q75. Foliage is the worst case for any encoder; q80 keeps
+  # leaf texture intact on a phone while cutting ~40% off every swipe.
   VARIANTS = {
-    "240.webp" => { width: 240, format: :webp, quality: 72 },
-    "480.webp" => { width: 480, format: :webp, quality: 72 },
-    "480.jpg" => { width: 480, format: :jpeg, quality: 72 },
-    "large.webp" => { native: true, format: :webp, quality: 92 }
+    "240.webp" => { width: 240, quality: 72 },
+    "480.webp" => { width: 480, quality: 72 },
+    "large.webp" => { native: true, quality: 80 }
   }.freeze
 
   # Changing a size, quality or format alters every output without touching a
@@ -157,29 +154,21 @@ class GardenDerivatives
 
   # The file-based Vips::Image.thumbnail shrinks on load (JPEG DCT scaling) and
   # honours EXIF orientation by default, so it is several times cheaper than
-  # loading then resizing. `size: :down` never upscales. copy_memory materialises
-  # the result so the same decode can feed more than one save — without it the
-  # second save fails with an out-of-order read on the sequential JPEG.
+  # loading then resizing. `size: :down` never upscales, so `native` (no width)
+  # comes through at the source's own resolution, still autorotated and
+  # colour-managed like the rest.
   def thumbnail(source, spec)
-    # `native` bounds nothing: with size: :down the image comes through at its
-    # own resolution, still autorotated and colour-managed like the rest.
-    width = spec[:native] ? NO_LIMIT : (spec[:long_edge] || spec[:width])
-    height = spec[:native] || spec[:width] ? NO_LIMIT : spec[:long_edge]
-    Vips::Image.thumbnail(source, width, height: height, size: :down, **colour_options).copy_memory
+    width = spec[:width] || NO_LIMIT
+    Vips::Image.thumbnail(source, width, height: NO_LIMIT, size: :down, **colour_options)
   end
 
   def encode(image, spec)
-    q = spec.fetch(:quality)
-    case spec[:format]
-    when :webp then image.webpsave_buffer(Q: q, effort: 6, **icc_options)
-    when :jpeg then image.jpegsave_buffer(Q: q, optimize_coding: true, subsample_mode: :on, **icc_options)
-    end
+    image.webpsave_buffer(Q: spec.fetch(:quality), effort: 6, **icc_options)
   end
 
   # 88 of the 94 photos are tagged Display P3. Dropping the profile would make
-  # browsers read those values as sRGB and the greens go flat — and worse,
-  # inconsistently, since the untouched original is still served as the
-  # non-WebP fallback. Keeping it costs ~536 bytes per file.
+  # browsers read those values as sRGB and the greens go flat. Keeping it costs
+  # ~536 bytes per file.
   #
   # `keep:` needs libvips >= 8.15. On older builds, convert to sRGB instead:
   # a slightly narrower gamut, but the colour stays right.

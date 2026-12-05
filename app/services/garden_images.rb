@@ -24,7 +24,6 @@ class GardenImages < ApplicationService
   DERIVATIVES = {
     thumb_240_webp: "240.webp",
     thumb_480_webp: "480.webp",
-    thumb_480_jpg: "480.jpg",
     large_webp: "large.webp"
   }.freeze
 
@@ -32,6 +31,11 @@ class GardenImages < ApplicationService
     return super if Rails.env.development?
 
     @images ||= super
+  end
+
+  # The photo a /garden/:id deep link names, or nil.
+  def self.find(slug)
+    call.find { |img| img[:slug] == slug }
   end
 
   def call
@@ -43,7 +47,8 @@ class GardenImages < ApplicationService
         date = m && "#{m[1]}-#{m[2]}-#{m[3]} #{m[4]}:#{m[5]}"
         year = (m && m[1]) || rel_path[%r{garden/(\d{4})/}, 1]
         sort_key = m ? "#{m[1]}#{m[2]}#{m[3]}#{m[4]}#{m[5]}" : "#{year}00000000"
-        { path: rel_path, date: date, basename: File.basename(basename, ".*"), year: year, sort_key: sort_key }
+        stem = File.basename(basename, ".*")
+        { path: rel_path, date: date, basename: stem, slug: slug_for(stem), year: year, sort_key: sort_key }
           .merge(derivatives_for(rel_path))
           .merge(dimensions_for(rel_path))
       end
@@ -52,6 +57,14 @@ class GardenImages < ApplicationService
   end
 
   private
+
+  # The stable, URL-safe id of a photo: its camera timestamp, which is unique
+  # across the corpus ("IMG_20260810_172900_1.jpg_compressed" ->
+  # "20260810-172900-1"), else the parameterized filename.
+  def slug_for(stem)
+    stamp = stem[/\d{8}_\d{6}(?:_\d+)?/]
+    stamp ? stamp.tr("_", "-") : stem.parameterize
+  end
 
   def base
     @base ||= Rails.root.join("#{ASSET_ROOT}/").to_s
