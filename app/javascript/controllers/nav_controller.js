@@ -23,8 +23,10 @@ export default class extends Controller {
     const path = window.location.pathname
     this.linkTargets.forEach((link) => {
       // Stylesheet matches a[aria-current="page"] exactly, so set the literal
-      // value rather than toggling a boolean attribute.
-      if (new URL(link.href).pathname === path) {
+      // value rather than toggling a boolean attribute. Sub-pages count too
+      // (/garden/<photo> keeps "garden" lit).
+      const linkPath = new URL(link.href).pathname
+      if (path === linkPath || path.startsWith(`${linkPath}/`)) {
         link.setAttribute("aria-current", "page")
       } else {
         link.removeAttribute("aria-current")

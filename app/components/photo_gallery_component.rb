@@ -7,11 +7,24 @@ class PhotoGalleryComponent < ApplicationComponent
   # forbids and a nonce can't authorise.
   MONTHS = %w[· Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec].freeze
 
+  # What a tile actually occupies, so the browser can pick 240w on a DPR-1
+  # screen instead of always pulling 480w. Derived from the real geometry:
+  # the page is max-w-5xl (1024px) with px-4, the grid has gap-3 (12px), and
+  # Tailwind's sm:/md: breakpoints are 640/768. Getting this wrong silently
+  # wastes the 240w variant.
+  TILE_SIZES = "(min-width: 1024px) 239px, " \
+               "(min-width: 768px) calc((100vw - 68px) / 4), " \
+               "(min-width: 640px) calc((100vw - 56px) / 3), " \
+               "calc((100vw - 44px) / 2)".freeze
+
   LOG_ICON = "🌱".freeze
 
-  def initialize(images:, notes: [])
+  # open: the slug of a photo to show in the viewer on load (a /garden/:id
+  # deep link), or nil.
+  def initialize(images:, notes: [], open: nil)
     @images = images
     @notes = notes || []
+    @open = open
   end
 
   def render?
@@ -21,6 +34,11 @@ class PhotoGalleryComponent < ApplicationComponent
   private
 
   attr_reader :images, :notes
+
+  # Lightbox index of the deep-linked photo, or nil.
+  def open_index
+    entries.find { |e| e[:slug] == @open }&.fetch(:idx) if @open
+  end
 
   # Garden notes for a single year chapter (string year), oldest first.
   def notes_for(year)
@@ -42,11 +60,24 @@ class PhotoGalleryComponent < ApplicationComponent
       month = img[:date]&.slice(5, 2)&.to_i
       img.merge(
         idx: i,
-        url: asset_path(img[:path]),
         month: month,
-        season: season(month)
+        season: season(month),
+        # Every derivative falls back to the original: they are generated at
+        # build time and absent on a fresh checkout, and asset_path raises
+        # rather than returning nil for anything it can't resolve.
+        tile_src: asset_path(img[:thumb_480_webp] || img[:path]),
+        tile_srcset: tile_srcset(img),
+        large: asset_path(img[:large_webp] || img[:path])
       )
     end
+  end
+
+  # Both thumbnail widths for image_tag's srcset: (which digests each path), or
+  # nil when either is missing so the <img> stands alone on tile_src.
+  def tile_srcset(img)
+    return nil unless img[:thumb_240_webp] && img[:thumb_480_webp]
+
+    { img[:thumb_240_webp] => "240w", img[:thumb_480_webp] => "480w" }
   end
 
   def latest
@@ -90,7 +121,7 @@ class PhotoGalleryComponent < ApplicationComponent
 
   # The subset the Stimulus controller reads, by array position.
   def gallery_data
-    entries.map { |e| e.slice(:url, :date, :basename, :year, :season, :month) }
+    entries.map { |e| e.slice(:large, :slug, :date, :basename, :year, :season, :month, :width, :height) }
   end
 
   def span_label

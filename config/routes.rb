@@ -8,6 +8,8 @@ Rails.application.routes.draw do
   root "pages#home"
   get "/experience" => "pages#experience", as: :experience
   get "/garden"     => "pages#garden",     as: :garden
+  # A single photo, opened in the viewer: /garden/20260810-172900
+  resources :garden_photos, path: "garden", only: :show
   get "/contact"    => "pages#contact",    as: :contact
   post "/contact"   => "contact_forms#create"
 end
